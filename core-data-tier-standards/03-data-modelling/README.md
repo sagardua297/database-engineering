@@ -1,0 +1,1 @@
+Define what each table represents and how its data relates to other entities. Agree on keys, constraints, data types, and retention rules before writing the DDL. Decide early which attributes belong in typed relational columns and which need the flexibility of JSON.

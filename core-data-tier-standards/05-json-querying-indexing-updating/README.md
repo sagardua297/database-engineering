@@ -1,0 +1,1 @@
+If the application stores JSON, document the paths it will read, filter, sort, or update. Define return types, size limits, and behaviour for missing or invalid values before developers build queries against those fields. Test scalar filters, array membership, and full-text search separately where the application uses them.

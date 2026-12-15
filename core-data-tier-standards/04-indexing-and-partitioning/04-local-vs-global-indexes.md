@@ -1,0 +1,41 @@
+# 4.4. Local and Global Indexes on Partitioned Tables
+
+Choose between **local and global** indexes based on how queries find rows, how uniqueness must be enforced, and how often the team manages table partitions.
+
+---
+
+## 4.4.1. Local Indexes
+
+- **Equi-partitioned with the underlying table:**
+  - Partitioned in the same way as the partitions of the base table.
+  - Allows Oracle to automatically keep the index partitions synchronized with the table partitions, making each table-index pair independent.
+  - Any actions that make one partition's data invalid or unavailable only affect a single partition.
+  - Each index partition belongs solely to one table partition.
+- **Partition lifecycle:**
+  - Cannot explicitly add or drop a partition on a local index.
+  - New partitions are added to local indexes only when a new partition is added to the underlying table.
+  - Local index partitions are dropped only when a partition is dropped from the underlying table.
+- **Partition pruning & key ordering:**
+  - Partition pruning is governed by sargable predicates on the **table's partitioning key** in the query—not by whether the partitioning key leads the index. Oracle prunes irrelevant local index partitions for both **prefixed** and **non-prefixed** local indexes whenever the query filters on the partitioning key.
+  - Supports uniqueness only when all partitioning key columns of the table are included in the index's key columns.
+  - Supports both **Prefixed** and **Non-prefixed** local partitioned indexes.
+
+| # | Type                     | Example (Table Partitioned by `sale_date`) | Design Consideration                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| - | ------------------------ | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 | **Local prefixed**       | `(sale_date, customer_id)`                 | <ul><li>The partition key leads the index.</li><li>Best suited when queries filter by <strong>equality</strong> on the partition key (such as list-partitioned tables on <code>tenancy_id</code>), when queries sort by <code>(sale_date, customer_id)</code> to avoid a sort, or when enforcing a <strong>local <code>UNIQUE</code> constraint/index</strong> (Oracle requires every local unique index to include all partition key columns).</li><li>For <strong>range</strong> predicates on <code>sale_date</code> paired with equality on <code>customer_id</code>, a local prefixed index scans across the date range inside each surviving partition before filtering <code>customer_id</code>, generally reading more leaf blocks than a non-prefixed index.</li></ul> |
+| 2 | **Local non-prefixed**   | `(customer_id, sale_date)` or `(customer_id)` | <ul><li>The partition key does not lead the index and may be omitted completely.</li><li>Oracle <strong>still performs partition pruning</strong> whenever the query includes a sargable predicate on <code>sale_date</code>, then seeks directly on <code>customer_id</code> within only the surviving partitions.</li><li>Preferred for queries combining a date-range filter on <code>sale_date</code> with an equality predicate on <code>customer_id</code>.</li><li>If the query omits a sargable predicate on <code>sale_date</code>, Oracle cannot prune partitions and must probe all local index partitions.</li></ul> |
+
+---
+
+## 4.4.2. Global Indexes
+
+A global index can reference rows from multiple table partitions. Evaluate one when an important query looks up rows without the table partition key, or when uniqueness must be enforced across the table on a key that omits the partition key.
+
+| # | Type                                   | Design Consideration                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| - | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 | **Global non-partitioned index**       | <ul><li>Behaves like standard non-partitioned indexes—one index B-tree structure that spans all partitions.</li><li>Partition maintenance always involves index maintenance.</li><li>By default, the following partition operations on a heap-organized table mark global non-partitioned indexes as <code>UNUSABLE</code>:<ul><li><code>ADD (HASH)</code>, <code>COALESCE (HASH)</code>, <code>DROP</code>, <code>EXCHANGE</code>, <code>MERGE</code>, <code>MOVE</code>, <code>SPLIT</code>, <code>TRUNCATE</code></li></ul></li><li>Options to keep or restore global non-partitioned indexes as <code>VALID</code>:<ul><li>Rebuild the index manually.</li><li>Let Oracle perform automatic maintenance using the <code>UPDATE INDEXES</code> (or <code>UPDATE GLOBAL INDEXES</code>) clause with the partition DDL statement.</li></ul></li></ul> |
+| 2 | **Global partitioned index**           | <ul><li>Not equi-partitioned with the underlying table—partitioned using a different partition key than the base table.</li><li>Each index partition may contain keys that refer to many different partitions or subpartitions in the table.</li><li>Supports <code>RANGE</code> or <code>HASH</code> partitioning strategies only.</li><li>Only <strong>Prefixed</strong> global partitioned indexes are supported (can be unique or non-unique); global non-prefixed partitioned indexes are not supported.</li><li>Partition maintenance always involves index maintenance and marks global partitioned indexes <code>UNUSABLE</code> on the same DDL operations unless rebuilt manually or maintained via <code>UPDATE INDEXES</code>.</li><li><strong>Pros of Prefixed Global Hash-partitioned indexes:</strong><ul><li>Improves performance where a small number of index leaf blocks experience high contention.</li><li>Reduces <code>Buffer Busy Waits</code> during high-concurrency inserts across sessions by splitting one hot leaf edge into as many warm index partitions as configured.</li></ul></li></ul> |
+
+Before choosing a global index, check the effect of planned operations such as `DROP`, `TRUNCATE`, and `MOVE` on index usability and maintenance cost. The supported maintenance clauses depend on the operation and table type.
+
+---

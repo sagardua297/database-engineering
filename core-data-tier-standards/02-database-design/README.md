@@ -1,0 +1,1 @@
+ Start with how the application will use the database. Define the tenancy model, expected workload, growth, and availability requirements before provisioning schemas and accounts. Use those decisions to plan access controls and how the schema can evolve after launch.

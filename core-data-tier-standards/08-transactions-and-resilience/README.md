@@ -1,0 +1,1 @@
+Define transaction ownership, concurrency controls, timeouts, and retry behaviour as part of application design. Test how the application handles failed writes, overlapping requests, and database recovery through its connection pools. Add diagnostics early so the team can identify where a request spent time and what happened when it failed.

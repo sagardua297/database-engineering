@@ -1,0 +1,14 @@
+# 2.4. Design for Safe Schema Changes
+
+Design schema changes for **zero downtime (ZDT)** so the application can continue to read and write during deployment. If the change requires writes to stop, schedule a maintenance window. Apply this guidance to all changes to an existing schema, including new tables, columns, indexes, and constraints added after release.
+
+Before changing a database object, identify every consumer that depends on it—including application versions that may run side by side, background jobs, reports, integrations, and stored code. Confirm what each consumer reads and writes, and verify that it can continue to operate if the deployment stops partway through.
+
+| # | Stage                                      | Design Recommendation                                                                                                                                                                                                                                       |
+| - | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 | **Add compatible changes**                 | <ul><li>Introduce new tables, nullable columns, or other additions that existing application versions can tolerate.</li><li>Check positional <code>INSERT</code> statements, <code>SELECT *</code> mappings, and stored code that depends on the affected objects.</li></ul> |
+| 2 | **Migrate existing data**                  | <ul><li>Define how existing values map to the new model.</li><li>For large tables, backfill in bounded, restartable batches.</li><li>If writes continue, account for records inserted or updated during the backfill.</li><li>Verify completeness and correctness before switching reads.</li></ul> |
+| 3 | **Switch application behaviour**           | <ul><li>Deploy readers that can handle the new representation before enabling writers that produce it.</li><li>Account for older application instances and workers that may still be running.</li><li>Use a controlled cutover or feature flag where appropriate.</li></ul> |
+| 4 | **Enforce the final rules and clean up**   | <ul><li>Validate the intended constraints and retire old columns, code paths, or compatibility logic once callers have moved off them.</li><li>Schedule destructive cleanup separately when teams need time to observe the release or preserve a rollback option.</li></ul> |
+
+---

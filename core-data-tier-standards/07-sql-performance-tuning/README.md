@@ -1,0 +1,1 @@
+Establish a performance baseline for critical operations before the first release. Use actual execution plans and runtime statistics with realistic data volumes, bind values, and concurrency. Repeat the checks when SQL, indexes, statistics, or schema changes could affect existing workloads.

@@ -1,0 +1,1 @@
+Use the application's expected filters, joins, sort orders, and retention needs to identify candidate indexes and partition keys. Test them with representative data before release. Include the cost of maintaining indexes during writes and removing or archiving data as it ages.
