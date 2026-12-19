@@ -125,7 +125,7 @@ The migration scope includes:
 
 Confirm edition, feature availability, and licensing requirements for the selected parallelism and encryption configuration before execution.
 
-`DBMS_CLOUD.EXPORT_DATA` and `DBMS_CLOUD.COPY_DATA` can support selected data-extraction and loading requirements. They are not the baseline for this guide because they operate strictly on table/query data files (such as CSV, JSON, or Parquet) rather than schema DDL and database objects.
+**`DBMS_CLOUD.EXPORT_DATA` and `DBMS_CLOUD.COPY_DATA`** can support selected data-extraction and loading requirements. They are not the baseline for this guide because they operate strictly on table/query data files (such as CSV, JSON, or Parquet) rather than schema DDL and database objects.
 
 ---
 
