@@ -17,17 +17,16 @@
    - [6.2. Source Write Freeze Requirements](#62-source-write-freeze-requirements)
    - [6.3. Database and Schema Readiness](#63-database-and-schema-readiness)
 7. [Migration Procedures](#7-migration-procedures)
-   - [7.1. ROK-to-ROK Migration](#71-rok-to-rok-migration)
-   - [7.2. ROK-to-ADB-S Migration](#72-rok-to-adb-s-migration)
+   - [7.1. Self-Managed PDB to Self-Managed PDB Migration](#71-self-managed-pdb-to-self-managed-pdb-migration)
+   - [7.2. Self-Managed PDB to ADB-S Migration](#72-self-managed-pdb-to-adb-s-migration)
 8. [Post-Migration Validation and Acceptance Criteria](#8-post-migration-validation-and-acceptance-criteria)
 9. [Rollback and Recovery Plan](#9-rollback-and-recovery-plan)
    - [9.1. Rollback Triggers](#91-rollback-triggers)
    - [9.2. Before Target Production Writes Begin](#92-before-target-production-writes-begin)
    - [9.3. After Target Production Writes Begin](#93-after-target-production-writes-begin)
    - [9.4. Evidence and Retention](#94-evidence-and-retention)
-10. [Appendix](#10-appendix)
-    - [10.1. Post-Migration Cleanup](#101-post-migration-cleanup)
-    - [10.2. Recommended Reference Material](#102-recommended-reference-material)
+10. [Post-Migration Cleanup](#10-post-migration-cleanup)
+11. [Appendix](#11-appendix)
 
 ---
 
@@ -43,13 +42,13 @@ It covers migration **preparation, encrypted export, dump-file transfer, import,
 
 | Term | Meaning |
 | :--- | :--- |
-| **ROK** | Internal term used in this guide for a self-managed Oracle Database deployment on OCI Compute, with application schemas residing in a PDB. |
-| **ADB-S** | Oracle Autonomous Database Serverless, a managed database service that automates database infrastructure and administration activities. |
-| **PDB** | A pluggable database within a CDB that contains application schemas and data. A PDB is accessed through database services and does not have its own independent Oracle instance. |
 | **CDB** | An Oracle multitenant container database containing the root, seed, and application PDBs. |
+| **PDB** | A pluggable database within a CDB that contains application schemas and data. A PDB is accessed through database services and does not have its own independent Oracle instance. |
+| **Self-Managed PDB** | Self-managed Oracle Database deployment on OCI Compute, with application schemas residing in a PDB. |
+| **ADB-S** | Oracle Autonomous Database Serverless, a managed database service that automates database infrastructure and administration activities. |
 | **Data Pump** | Oracle utilities and database infrastructure for exporting and importing data and metadata. The command-line utilities are `expdp` and `impdp`. |
-| **Source** | The origin self-managed Oracle Pluggable Database (ROK PDB) hosting the existing application schema and data to be frozen, exported (`expdp`), and retained for rollback before retirement. |
-| **Target** | The destination database—either another self-managed Oracle Pluggable Database (ROK PDB) or an Oracle Autonomous Database Serverless (ADB-S) instance—that receives the imported (`impdp`) application schema, undergoes validation, and assumes production read/write traffic at cutover. |
+| **Source** | The origin self-managed Oracle Pluggable Database (Self-managed PDB) hosting the existing application schema and data to be frozen, exported (`expdp`), and retained for rollback before retirement. |
+| **Target** | The destination database—either another self-managed Oracle Pluggable Database (Self-managed PDB) or an Oracle Autonomous Database Serverless (ADB-S) instance—that receives the imported (`impdp`) application schema, undergoes validation, and assumes production read/write traffic at cutover. |
 | **mTLS** | Mutual Transport Layer Security, where the client and server authenticate each other using certificates.|
 | **SCN** | Oracle's logical ordering value for database changes and transaction consistency. An SCN can identify a consistent export point when used with supported flashback options. |
 | **Write freeze** | A controlled period during which application data and schema definitions in the migration scope cannot change. |
@@ -60,7 +59,7 @@ It covers migration **preparation, encrypted export, dump-file transfer, import,
 
 ## 3. Business Requirements and Objectives
 
-**Migrate the application schema from a source ROK PDB to either a target ROK PDB or an ADB-S database**.
+**Migrate the application schema from a source Self-managed PDB to either a target Self-managed PDB or an ADB-S database**.
 
 The migration will:
 
@@ -92,8 +91,8 @@ Record the following before scheduling the migration:
 
 The migration scope includes:
 
-* Application-schema migration from ROK to ROK.
-* Application-schema migration from ROK to ADB-S.
+* Application-schema migration from Self-managed PDB to Self-managed PDB.
+* Application-schema migration from Self-managed PDB to ADB-S.
 * Application data and supported schema-owned database objects.
 * Assessment and preparation of required dependencies.
 * Encrypted dump-file generation and transfer.
@@ -126,7 +125,7 @@ The migration scope includes:
 
 Confirm edition, feature availability, and licensing requirements for the selected parallelism and encryption configuration before execution.
 
-`DBMS_CLOUD.EXPORT_DATA` and `DBMS_CLOUD.COPY_DATA` can support selected data-extraction and loading requirements. They are not the baseline for this guide because they operate strictly on table/query data files (such as CSV, JSON, or Parquet) rather than schema DDL and database objects.
+**`DBMS_CLOUD.EXPORT_DATA` and `DBMS_CLOUD.COPY_DATA`** can support selected data-extraction and loading requirements. They are not the baseline for this guide because they operate strictly on table/query data files (such as CSV, JSON, or Parquet) rather than schema DDL and database objects.
 
 ---
 
@@ -157,7 +156,7 @@ The write-unavailability window includes:
 
 ### 6.1. Source and Target Access Requirements
 
-#### 6.1.1. ROK Environments
+#### 6.1.1. Self-managed PDB Environments
 
 * The operator has approved filesystem and database access.
 * Required Oracle client utilities are installed.
@@ -235,10 +234,10 @@ Use a representative rehearsal to verify compatibility. Oracle's Cloud Pre-migra
 
 ## 7. Migration Procedures
 
-### 7.1. ROK-to-ROK Migration
+### 7.1. Self-managed PDB to Self-managed PDB Migration
 
 1. **Source:** Login to filesystem.
-2. **Source:** Create shell script `rok_run_expdp.sh` which automates the below export operations:
+2. **Source:** Create shell script `selfManagedPDB_run_expdp.sh` which automates the below export operations:
    * Configures the Oracle client environment and source connection.
    * Creates a date-specific encrypted Data Pump export parameter file.
    * Prompts securely for database and encryption passwords.
@@ -248,7 +247,7 @@ Use a representative rehearsal to verify compatibility. Oracle's Cloud Pre-migra
    * Marks the export successful only if no Data Pump errors are found.
 
 <details>
-<summary><strong>Click to expand: <code>rok_run_expdp.sh</code></strong></summary>
+<summary><strong>Click to expand: <code>selfManagedPDB_run_expdp.sh</code></strong></summary>
 
 ```bash
 #!/usr/bin/env bash
@@ -397,16 +396,16 @@ echo "#############################################"
 
 </details>
 
-3. **Source:** Execute shell script `rok_run_expdp.sh` to run `expdp` operation.
+3. **Source:** Execute shell script `selfManagedPDB_run_expdp.sh` to run `expdp` operation.
    ```bash
-   bash -n rok_run_expdp.sh
-   chmod 700 rok_run_expdp.sh
-   ./rok_run_expdp.sh
+   bash -n selfManagedPDB_run_expdp.sh
+   chmod 700 selfManagedPDB_run_expdp.sh
+   ./selfManagedPDB_run_expdp.sh
    ```
 
 4. **Source:** Example of successful `expdp` execution:
    ```text
-   bash-4.4$ ./rok_run_expdp.sh
+   bash-4.4$ ./selfManagedPDB_run_expdp.sh
    SQL*Plus: Release 23.26.3.0.0 Production
    Version 23.26.3.0.0
    Enter Source DB Password:
@@ -467,7 +466,7 @@ echo "#############################################"
 
 7. **Target:** Login to filesystem.
 
-8. **Target:** Create shell script `rok_run_impdp.sh` which automates the below import operations:
+8. **Target:** Create shell script `selfManagedPDB_run_impdp.sh` which automates the below import operations:
    * Configures the Oracle client environment and target database connection.
    * Validates the copied dump files against the transferred SHA-256 checksum manifest.
    * Creates a date-specific Data Pump import parameter file.
@@ -477,7 +476,7 @@ echo "#############################################"
    * Marks the import successful only if checksum validation, Data Pump completion, and log validation all pass.
 
 <details>
-<summary><strong>Click to expand: <code>rok_run_impdp.sh</code></strong></summary>
+<summary><strong>Click to expand: <code>selfManagedPDB_run_impdp.sh</code></strong></summary>
 
 ```bash
 #!/usr/bin/env bash
@@ -634,16 +633,16 @@ echo "#############################################"
 
 </details>
 
-9. **Target:** Execute shell script `rok_run_impdp.sh` to run `impdp` operation.
+9. **Target:** Execute shell script `selfManagedPDB_run_impdp.sh` to run `impdp` operation.
    ```bash
-   bash -n rok_run_impdp.sh
-   chmod 700 rok_run_impdp.sh
-   ./rok_run_impdp.sh
+   bash -n selfManagedPDB_run_impdp.sh
+   chmod 700 selfManagedPDB_run_impdp.sh
+   ./selfManagedPDB_run_impdp.sh
    ```
 
 10. **Target:** Example of successful `impdp` execution:
     ```text
-    bash-4.4$ ./rok_run_impdp.sh
+    bash-4.4$ ./selfManagedPDB_run_impdp.sh
     SQL*Plus: Release 23.26.3.0.0 Production
     Version 23.26.3.0.0
     SUCCESS: Checksum manifest validation completed successfully.
@@ -718,7 +717,7 @@ echo "#############################################"
 
 ---
 
-### 7.2. ROK-to-ADB-S Migration
+### 7.2. Self-managed PDB to ADB-S Migration
 
 1. **Source:** Login to filesystem.
 2. **Source:** Create shell script `adb_run_expdp.sh` which automates the below export operations:
@@ -1313,11 +1312,10 @@ Retain the frozen source for the agreed rollback period.
 
 ---
 
-## 10. Appendix
-
-### 10.1. Post-Migration Cleanup
+## 10. Post-Migration Cleanup
 
 After acceptance and approval:
+
 * Remove temporary migration credentials that are no longer required.
 * Revoke temporary migration privileges.
 * Remove temporary dump files according to retention policy.
@@ -1327,7 +1325,10 @@ After acceptance and approval:
 
 > **Security Note:** Dropping a database credential does not revoke its underlying OCI auth token. Revoke temporary tokens separately when appropriate.
 
-### 10.2. Recommended Reference Material
+## 11. Appendix
+
+**Recommended Reference Material**
+
 1. [Database Features Unavailable in ADB-S](https://docs.oracle.com/en/cloud/paas/autonomous-database/serverless/adbsb/database-features-unavailable-autonomous-database.html)
 2. [Predefined Database Service Names for Autonomous Database](https://docs.oracle.com/en/cloud/paas/autonomous-database/serverless/adbsb/predefined-database-service-names-autonomous-database.html)
 3. [Oracle Data Pump Overview](https://docs.oracle.com/en/database/oracle/oracle-database/23/sutil/oracle-data-pump-overview.html)
